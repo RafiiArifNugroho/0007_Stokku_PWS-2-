@@ -1,0 +1,877 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "UMKM StokKu REST API",
+    "version": "2.0.0",
+    "description": "Backend REST API untuk aplikasi pencatatan stok barang sembako UMKM StokKu (PostgreSQL + Sequelize ORM + JWT Access/Refresh Token + RBAC Admin/Staf). Untuk mencoba endpoint terproteksi, jalankan POST /auth/login (mis. admin@stokku.com / admin123 setelah seeding), salin nilai `access_token`, lalu klik tombol **Authorize** dan masukkan token tanpa awalan `Bearer `."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Server aktif (localhost atau Vercel)"
+    }
+  ],
+  "tags": [
+    { "name": "Authentication", "description": "Register, login, refresh token, dan logout" },
+    { "name": "Dashboard", "description": "Ringkasan metrik stok dan transaksi terbaru" },
+    { "name": "Categories", "description": "CRUDS kategori barang sembako" },
+    { "name": "Suppliers", "description": "CRUDS data supplier" },
+    { "name": "Items", "description": "CRUDS data barang sembako beserta validasi satuan curah & kemasan" },
+    { "name": "Stock-Ins", "description": "CRUDS transaksi stok masuk dengan pembaruan stok atomik" },
+    { "name": "Stock-Outs", "description": "CRUDS transaksi stok keluar dengan validasi ketersediaan stok atomik" },
+    { "name": "Users", "description": "CRUDS manajemen pengguna (khusus Admin)" },
+    { "name": "Reports", "description": "Laporan stok, valuasi, stok masuk, dan stok keluar" },
+    { "name": "Profile", "description": "Manajemen profil dan ubah password pengguna aktif" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "PaginationMeta": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "page": { "type": "integer", "example": 1 },
+          "limit": { "type": "integer", "example": 20 },
+          "total": { "type": "integer", "example": 7 }
+        }
+      },
+      "ApiResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "message": { "type": "string", "example": "Berhasil" },
+          "data": { "nullable": true },
+          "meta": { "$ref": "#/components/schemas/PaginationMeta" }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "message": { "type": "string", "example": "Pesan kesalahan" },
+          "data": { "nullable": true, "example": null },
+          "meta": { "nullable": true, "example": null }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["name", "email", "password"],
+        "properties": {
+          "name": { "type": "string", "example": "Budi Santoso" },
+          "email": { "type": "string", "format": "email", "example": "budi@stokku.com" },
+          "password": { "type": "string", "format": "password", "minLength": 6, "example": "rahasia123" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "admin@stokku.com" },
+          "password": { "type": "string", "format": "password", "example": "admin123" }
+        }
+      },
+      "RefreshTokenRequest": {
+        "type": "object",
+        "required": ["refresh_token"],
+        "properties": {
+          "refresh_token": { "type": "string", "example": "a1b2c3d4e5f6..." }
+        }
+      },
+      "LogoutRequest": {
+        "type": "object",
+        "properties": {
+          "refresh_token": { "type": "string", "example": "a1b2c3d4e5f6..." }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "name": { "type": "string", "example": "Administrator StokKu" },
+          "email": { "type": "string", "format": "email", "example": "admin@stokku.com" },
+          "role": { "type": "string", "enum": ["admin", "staf"], "example": "admin" },
+          "is_active": { "type": "boolean", "example": true },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "UserCreateRequest": {
+        "type": "object",
+        "required": ["name", "email", "password", "role"],
+        "properties": {
+          "name": { "type": "string", "example": "Staf Gudang" },
+          "email": { "type": "string", "format": "email", "example": "gudang@stokku.com" },
+          "password": { "type": "string", "format": "password", "minLength": 6, "example": "staf123" },
+          "role": { "type": "string", "enum": ["admin", "staf"], "example": "staf" }
+        }
+      },
+      "UserUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "example": "Staf Gudang Baru" },
+          "role": { "type": "string", "enum": ["admin", "staf"], "example": "staf" },
+          "is_active": { "type": "boolean", "example": true }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "name": { "type": "string", "example": "Beras & Biji-bijian" },
+          "description": { "type": "string", "nullable": true, "example": "Berbagai jenis beras dan biji-bijian pokok" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "CategoryInput": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "example": "Minuman Kemasan" },
+          "description": { "type": "string", "nullable": true, "example": "Air mineral dan minuman ringan" }
+        }
+      },
+      "Supplier": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "name": { "type": "string", "example": "UD Sumber Makmur" },
+          "phone": { "type": "string", "example": "081234567890" },
+          "email": { "type": "string", "nullable": true, "example": "sumbermakmur@gmail.com" },
+          "address": { "type": "string", "nullable": true, "example": "Jl. Raya Sembako No. 10, Yogyakarta" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SupplierInput": {
+        "type": "object",
+        "required": ["name", "phone"],
+        "properties": {
+          "name": { "type": "string", "example": "CV Pangan Nusantara" },
+          "phone": { "type": "string", "example": "081234567891" },
+          "email": { "type": "string", "format": "email", "nullable": true, "example": "sales@pangannusantara.co.id" },
+          "address": { "type": "string", "nullable": true, "example": "Jl. Magelang KM 7, Sleman" }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "category_id": { "type": "integer", "example": 1 },
+          "supplier_id": { "type": "integer", "example": 1 },
+          "sku": { "type": "string", "example": "BRS-ROJ-01" },
+          "name": { "type": "string", "example": "Beras Rojolele Premium" },
+          "unit": {
+            "type": "string",
+            "enum": ["kg", "liter", "karung", "sak", "dus", "pack", "pcs", "butir"],
+            "example": "kg"
+          },
+          "price": { "type": "number", "example": 14500 },
+          "stock": { "type": "number", "example": 50 },
+          "min_stock": { "type": "number", "example": 10 },
+          "category_name": { "type": "string", "example": "Beras & Biji-bijian" },
+          "supplier_name": { "type": "string", "example": "UD Sumber Makmur" },
+          "stock_status": { "type": "string", "enum": ["habis", "menipis", "aman"], "example": "aman" }
+        }
+      },
+      "ItemInput": {
+        "type": "object",
+        "required": ["category_id", "supplier_id", "sku", "name", "unit", "price", "min_stock"],
+        "properties": {
+          "category_id": { "type": "integer", "example": 1 },
+          "supplier_id": { "type": "integer", "example": 1 },
+          "sku": { "type": "string", "example": "BRS-PDW-03" },
+          "name": { "type": "string", "example": "Beras Pandan Wangi" },
+          "unit": {
+            "type": "string",
+            "enum": ["kg", "liter", "karung", "sak", "dus", "pack", "pcs", "butir"],
+            "example": "kg"
+          },
+          "price": { "type": "number", "example": 15000 },
+          "min_stock": { "type": "number", "example": 10 }
+        }
+      },
+      "StockIn": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "item_id": { "type": "integer", "example": 1 },
+          "user_id": { "type": "integer", "example": 1 },
+          "quantity": { "type": "number", "example": 25.5 },
+          "date": { "type": "string", "format": "date", "example": "2026-12-24" },
+          "note": { "type": "string", "nullable": true, "example": "Kulakan rutin dari supplier" },
+          "item_name": { "type": "string", "example": "Beras Rojolele Premium" },
+          "sku": { "type": "string", "example": "BRS-ROJ-01" },
+          "unit": { "type": "string", "example": "kg" },
+          "user_name": { "type": "string", "example": "Administrator StokKu" }
+        }
+      },
+      "StockInCreateRequest": {
+        "type": "object",
+        "required": ["item_id", "quantity", "date"],
+        "properties": {
+          "item_id": { "type": "integer", "example": 1 },
+          "quantity": { "type": "number", "example": 20 },
+          "date": { "type": "string", "format": "date", "example": "2026-12-24" },
+          "note": { "type": "string", "nullable": true, "example": "Kulakan minggu ini" }
+        }
+      },
+      "StockInUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "quantity": { "type": "number", "example": 25 },
+          "date": { "type": "string", "format": "date", "example": "2026-12-24" },
+          "note": { "type": "string", "nullable": true, "example": "Revisi nota kulakan" }
+        }
+      },
+      "StockOut": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "item_id": { "type": "integer", "example": 2 },
+          "user_id": { "type": "integer", "example": 1 },
+          "quantity": { "type": "number", "example": 5 },
+          "purpose": {
+            "type": "string",
+            "enum": ["penjualan", "pemakaian", "rusak_kedaluwarsa", "lainnya"],
+            "example": "penjualan"
+          },
+          "date": { "type": "string", "format": "date", "example": "2026-12-24" },
+          "note": { "type": "string", "nullable": true, "example": "Penjualan eceran" },
+          "item_name": { "type": "string", "example": "Beras Setra Ramos" },
+          "sku": { "type": "string", "example": "BRS-SET-02" },
+          "unit": { "type": "string", "example": "kg" },
+          "user_name": { "type": "string", "example": "Administrator StokKu" }
+        }
+      },
+      "StockOutCreateRequest": {
+        "type": "object",
+        "required": ["item_id", "quantity", "purpose", "date"],
+        "properties": {
+          "item_id": { "type": "integer", "example": 1 },
+          "quantity": { "type": "number", "example": 5 },
+          "purpose": {
+            "type": "string",
+            "enum": ["penjualan", "pemakaian", "rusak_kedaluwarsa", "lainnya"],
+            "example": "penjualan"
+          },
+          "date": { "type": "string", "format": "date", "example": "2026-12-24" },
+          "note": { "type": "string", "nullable": true, "example": "Penjualan ke pelanggan" }
+        }
+      },
+      "StockOutUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "quantity": { "type": "number", "example": 3 },
+          "purpose": {
+            "type": "string",
+            "enum": ["penjualan", "pemakaian", "rusak_kedaluwarsa", "lainnya"],
+            "example": "penjualan"
+          },
+          "date": { "type": "string", "format": "date", "example": "2026-12-24" },
+          "note": { "type": "string", "nullable": true, "example": "Koreksi jumlah penjualan" }
+        }
+      },
+      "ProfileUpdateRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "example": "Rafi Arif Nugroho" }
+        }
+      },
+      "PasswordUpdateRequest": {
+        "type": "object",
+        "required": ["old_password", "new_password"],
+        "properties": {
+          "old_password": { "type": "string", "format": "password", "example": "admin123" },
+          "new_password": { "type": "string", "format": "password", "minLength": 6, "example": "adminBaru123" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Registrasi akun staf baru",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "Registrasi berhasil", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "Email sudah digunakan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Login untuk mendapatkan JWT access token dan refresh token",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Login berhasil", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Email/password wajib diisi", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "Kredensial salah atau akun nonaktif", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Memperbarui JWT access token menggunakan refresh token",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RefreshTokenRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Token berhasil diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Refresh token wajib disertakan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "Refresh token tidak valid atau kedaluwarsa", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Logout dan mencabut refresh token",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": false,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LogoutRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Logout berhasil", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/dashboard": {
+      "get": {
+        "tags": ["Dashboard"],
+        "summary": "Ambil ringkasan metrik stok, daftar barang menipis/habis, dan transaksi terbaru",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Data dashboard berhasil dimuat", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/categories": {
+      "get": {
+        "tags": ["Categories"],
+        "summary": "Daftar dan pencarian kategori",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" }, "description": "Cari berdasarkan nama atau deskripsi" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar kategori", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Categories"],
+        "summary": "Tambah kategori baru (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CategoryInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Kategori ditambahkan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden (Admin only)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "Nama kategori sudah ada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/categories/{id}": {
+      "get": {
+        "tags": ["Categories"],
+        "summary": "Detail kategori beserta daftar barangnya",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Detail kategori", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "404": { "description": "Kategori tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Categories"],
+        "summary": "Ubah kategori (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CategoryInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Kategori diubah", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Kategori tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Categories"],
+        "summary": "Hapus kategori (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Kategori dihapus", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Masih digunakan oleh barang", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Kategori tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/suppliers": {
+      "get": {
+        "tags": ["Suppliers"],
+        "summary": "Daftar dan pencarian supplier",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" }, "description": "Cari berdasarkan nama, telepon, atau email" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar supplier", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Suppliers"],
+        "summary": "Tambah supplier baru (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SupplierInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Supplier ditambahkan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/suppliers/{id}": {
+      "get": {
+        "tags": ["Suppliers"],
+        "summary": "Detail supplier beserta barang yang dipasok",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Detail supplier", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "404": { "description": "Supplier tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Suppliers"],
+        "summary": "Ubah data supplier (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SupplierInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Supplier diubah", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Supplier tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Suppliers"],
+        "summary": "Hapus supplier (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Supplier dihapus", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Masih digunakan oleh barang", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Supplier tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/items": {
+      "get": {
+        "tags": ["Items"],
+        "summary": "Daftar, pencarian, dan filter barang",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" }, "description": "Cari berdasarkan nama atau SKU" },
+          { "name": "category_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "supplier_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["habis", "menipis", "aman"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar barang", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Items"],
+        "summary": "Tambah barang baru (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Barang ditambahkan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "SKU sudah ada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/items/{id}": {
+      "get": {
+        "tags": ["Items"],
+        "summary": "Detail barang beserta riwayat stok masuk dan keluar",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Detail barang", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "404": { "description": "Barang tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Items"],
+        "summary": "Ubah data barang (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Barang diubah", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal / satuan terkunci karena sudah ada transaksi", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Barang tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Items"],
+        "summary": "Hapus barang (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Barang dihapus", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Barang masih memiliki riwayat transaksi", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Barang tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/stock-ins": {
+      "get": {
+        "tags": ["Stock-Ins"],
+        "summary": "Daftar, pencarian, dan filter tanggal transaksi stok masuk",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" }, "description": "Cari berdasarkan nama barang, SKU, atau catatan" },
+          { "name": "item_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar stok masuk", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Stock-Ins"],
+        "summary": "Catat transaksi stok masuk baru (menambah stok barang secara atomik)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockInCreateRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "Transaksi stok masuk ditambahkan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Barang tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/stock-ins/{id}": {
+      "get": {
+        "tags": ["Stock-Ins"],
+        "summary": "Detail transaksi stok masuk",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Detail stok masuk", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "404": { "description": "Transaksi tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Stock-Ins"],
+        "summary": "Ubah transaksi stok masuk dengan penyesuaian stok atomik (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockInUpdateRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Transaksi diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal / stok menjadi negatif", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Transaksi tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Stock-Ins"],
+        "summary": "Hapus transaksi stok masuk dan rollback stok secara atomik (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Transaksi dihapus", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Stok tidak mencukupi untuk rollback", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Transaksi tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/stock-outs": {
+      "get": {
+        "tags": ["Stock-Outs"],
+        "summary": "Daftar, pencarian, dan filter transaksi stok keluar",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" }, "description": "Cari berdasarkan nama barang, SKU, atau catatan" },
+          { "name": "item_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "purpose", "in": "query", "schema": { "type": "string", "enum": ["penjualan", "pemakaian", "rusak_kedaluwarsa", "lainnya"] } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar stok keluar", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Stock-Outs"],
+        "summary": "Catat transaksi stok keluar baru (mengurangi stok secara atomik)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockOutCreateRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "Transaksi stok keluar ditambahkan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal atau stok tidak mencukupi", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Barang tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/stock-outs/{id}": {
+      "get": {
+        "tags": ["Stock-Outs"],
+        "summary": "Detail transaksi stok keluar",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Detail stok keluar", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "404": { "description": "Transaksi tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Stock-Outs"],
+        "summary": "Ubah transaksi stok keluar dengan penyesuaian stok atomik (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockOutUpdateRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Transaksi diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal atau stok tidak mencukupi", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Transaksi tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Stock-Outs"],
+        "summary": "Hapus transaksi stok keluar dan kembalikan stok secara atomik (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Transaksi dihapus", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Transaksi tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Daftar dan pencarian pengguna (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "role", "in": "query", "schema": { "type": "string", "enum": ["admin", "staf"] } },
+          { "name": "is_active", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar pengguna", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Users"],
+        "summary": "Tambah pengguna baru (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserCreateRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "Pengguna ditambahkan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "Email sudah digunakan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Detail pengguna (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Detail pengguna", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Pengguna tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Users"],
+        "summary": "Ubah nama, role, atau status aktif pengguna (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserUpdateRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Pengguna diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Validasi gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Pengguna tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Users"],
+        "summary": "Hapus pengguna (Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Pengguna dihapus", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Tidak boleh hapus diri sendiri / masih ada transaksi", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "Pengguna tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/reports": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Ambil laporan berdasarkan query parameter `type`",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["stock", "valuation", "stock-in", "stock-out"], "default": "stock" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": { "description": "Data laporan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Jenis laporan tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/reports/{type}": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Ambil laporan berdasarkan path parameter `type`",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "type", "in": "path", "required": true, "schema": { "type": "string", "enum": ["stock", "valuation", "stock-in", "stock-out"] } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": { "description": "Data laporan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Jenis laporan tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/profile": {
+      "get": {
+        "tags": ["Profile"],
+        "summary": "Ambil profil pengguna yang sedang login",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Profil pengguna", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Profile"],
+        "summary": "Ubah nama profil pengguna yang sedang login",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProfileUpdateRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Profil diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Nama wajib diisi", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/profile/password": {
+      "put": {
+        "tags": ["Profile"],
+        "summary": "Ubah password pengguna yang sedang login",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PasswordUpdateRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Password diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiResponse" } } } },
+          "400": { "description": "Password lama salah atau validasi gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    }
+  }
+}
