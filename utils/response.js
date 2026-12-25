@@ -1,5 +1,5 @@
 /**
- * Standard JSON API Response helper matching SRS v1.1 contract:
+ * Pembantu format respons JSON standar API StokKu:
  * { success, message, data, meta }
  */
 const sendResponse = (res, statusCode, success, message, data = null, meta = null) => {
