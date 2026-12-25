@@ -1,4 +1,4 @@
-# UMKM StokKu — Backend REST API (`0007_StokKu_PWS`)
+# UMKM StokKu — Backend REST API (`0007_Stokku_PWS-2-`)
 
 Backend REST API untuk aplikasi **UMKM StokKu** (Aplikasi Pencatatan Stok Barang Sembako) yang dibangun menggunakan **Node.js**, **Express.js**, **PostgreSQL**, **Sequelize ORM**, **JWT (Access Token + Refresh Token)**, **RBAC (Admin & Staf)**, **Swagger / OpenAPI 3.0.3**, serta siap di-deploy ke **Vercel + Supabase**.
 
@@ -6,7 +6,7 @@ Backend REST API untuk aplikasi **UMKM StokKu** (Aplikasi Pencatatan Stok Barang
 
 ## Link Project & Dokumen Pengumpulan
 
-- **Repository GitHub:** https://github.com/RafiiArifNugroho/0007_StokKu_PWS
+- **Repository GitHub:** https://github.com/RafiiArifNugroho/0007_Stokku_PWS-2-
 - **Live API (Vercel):** `https://<domain-vercel-anda>.vercel.app` *(isi setelah deploy)*
 - **Swagger UI Online:** `https://<domain-vercel-anda>.vercel.app/api-docs` *(isi setelah deploy)*
 - **Entity Relationship Diagram (ERD):** `https://docs.google.com/...` *(isi link G-Docs ERD)*
@@ -121,8 +121,8 @@ erDiagram
 
 1. Clone repository ini:
    ```bash
-   git clone https://github.com/RafiiArifNugroho/0007_StokKu_PWS.git
-   cd 0007_StokKu_PWS
+   git clone https://github.com/RafiiArifNugroho/0007_Stokku_PWS-2-.git
+   cd 0007_Stokku_PWS-2-
    ```
 2. Install dependensi:
    ```bash
@@ -185,4 +185,4 @@ erDiagram
 | Minggu 1 | Inisialisasi proyek, perancangan skema database, dan SRS StokKu | Selesai |
 | Minggu 2 | Migrasi ke PostgreSQL + Sequelize ORM, pemisahan arsitektur MVC (Models, Controllers, Routes, Middleware) | Selesai |
 | Minggu 3 | Implementasi penuh 6 modul CRUDS, JWT Access/Refresh Token, RBAC, dan transaksi stok atomik | Selesai |
-| Minggu 4 | Dokumentasi Swagger/OpenAPI 3.0.3, smoke testing, penyesuaian repo `0007_StokKu_PWS`, deployment Vercel + Supabase, serta finalisasi ERD & Use Case | Dalam Proses |
+| Minggu 4 | Dokumentasi Swagger/OpenAPI 3.0.3, smoke testing, penyesuaian repo `0007_Stokku_PWS-2-`, perapian dokumentasi kode, penambahan pengujian unit validator, serta persiapan deployment Vercel + Supabase | Dalam Proses |
