@@ -5,7 +5,7 @@ const STOCK_OUT_PURPOSES = ['penjualan', 'pemakaian', 'rusak_kedaluwarsa', 'lain
 const USER_ROLES = ['admin', 'staf'];
 
 /**
- * Get current local date in YYYY-MM-DD format (avoiding UTC offset bugs).
+ * Mengembalikan tanggal lokal hari ini dalam format YYYY-MM-DD (menghindari selisih zona waktu UTC).
  */
 const getTodayDateString = () => {
   const now = new Date();
@@ -16,7 +16,7 @@ const getTodayDateString = () => {
 };
 
 /**
- * Validate YYYY-MM-DD date string format and calendar validity.
+ * Memvalidasi format tanggal YYYY-MM-DD sekaligus keabsahan tanggal pada kalender.
  */
 const isValidDateString = (dateStr) => {
   if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
@@ -32,16 +32,16 @@ const isValidDateString = (dateStr) => {
 };
 
 /**
- * Basic email syntax check.
+ * Memeriksa sintaks dasar alamat email.
  */
 const isValidEmail = (email) => {
   return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 };
 
 /**
- * Validate unit quantity rules per SRS v1.1:
- * - Packed units must be non-negative integers.
- * - Bulk units allow up to 2 decimal places.
+ * Memvalidasi aturan kuantitas satuan sesuai kebutuhan stok:
+ * - Satuan kemasan wajib bilangan bulat non-negatif.
+ * - Satuan curah mendukung hingga 2 angka di belakang koma.
  */
 const validateUnitQuantity = (unit, quantity) => {
   const qty = Number(quantity);
@@ -56,7 +56,7 @@ const validateUnitQuantity = (unit, quantity) => {
 };
 
 /**
- * Parse and bound pagination parameters safely.
+ * Membaca dan membatasi parameter pagination agar aman (default 20, maksimum 100).
  */
 const parsePagination = (query) => {
   const rawPage = Number.parseInt(query.page, 10);
@@ -68,7 +68,7 @@ const parsePagination = (query) => {
 };
 
 /**
- * Compute stock status from current stock and min_stock.
+ * Menghitung status stok barang berdasarkan stok saat ini dan stok minimum.
  */
 const computeStockStatus = (stock, minStock) => {
   const s = Number(stock);
