@@ -1,8 +1,10 @@
 require('dotenv').config();
 
+// Gunakan URL koneksi penuh (Supabase/cloud) jika tersedia pada variabel lingkungan.
 const hasConnectionUrl = Boolean(process.env.POSTGRES_URL || process.env.DATABASE_URL);
 const urlEnvVar = process.env.POSTGRES_URL ? 'POSTGRES_URL' : 'DATABASE_URL';
 
+// Konfigurasi mode development: otomatis beralih antara URL cloud SSL dan PostgreSQL lokal.
 const development = hasConnectionUrl
   ? {
       use_env_variable: urlEnvVar,
