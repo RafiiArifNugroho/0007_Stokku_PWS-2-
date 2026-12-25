@@ -1,5 +1,7 @@
 const db = require('../models');
 
+// Inisialisasi koneksi PostgreSQL dan sinkronisasi skema model Sequelize.
+// Set DB_SYNC_ALTER=false di production jika skema tabel sudah stabil.
 async function connectDatabase() {
   try {
     await db.sequelize.authenticate();
