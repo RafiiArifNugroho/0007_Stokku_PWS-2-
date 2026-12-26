@@ -133,6 +133,7 @@ const create = async (req, res, next) => {
       return sendResponse(res, 400, false, 'Quantity harus lebih dari 0');
     }
 
+    // Kunci baris barang selama transaksi berlangsung untuk mencegah race condition saat pembaruan stok.
     const item = await Item.findByPk(item_id, {
       transaction,
       lock: transaction.LOCK.UPDATE
