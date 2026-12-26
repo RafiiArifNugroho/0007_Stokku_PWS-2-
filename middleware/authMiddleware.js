@@ -2,6 +2,8 @@ const jwt = require('jsonwebtoken');
 const db = require('../models');
 const { sendResponse } = require('../utils/response');
 
+// Middleware autentikasi: mengekstrak Bearer token, memverifikasi JWT,
+// serta memastikan akun pengguna masih aktif di database.
 const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
