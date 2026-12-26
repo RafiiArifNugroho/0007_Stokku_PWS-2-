@@ -1,9 +1,11 @@
 const { sendResponse } = require('../utils/response');
 
+// Handler untuk endpoint yang tidak terdaftar (HTTP 404).
 const notFoundHandler = (req, res) => {
   return sendResponse(res, 404, false, `Endpoint ${req.method} ${req.originalUrl} tidak ditemukan`);
 };
 
+// Middleware penanganan galat terpusat untuk JSON rusak dan error umum Sequelize.
 const errorHandler = (err, req, res, next) => {
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
     return sendResponse(res, 400, false, 'Format JSON request body tidak valid');
