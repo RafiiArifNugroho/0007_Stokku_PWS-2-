@@ -91,6 +91,7 @@ const login = async (req, res, next) => {
       { expiresIn: getJwtExpires() }
     );
 
+    // Simpan refresh token dalam bentuk hash SHA-256 agar token mentah tidak tersimpan di database.
     const refreshTokenPlain = crypto.randomBytes(64).toString('hex');
     const refreshTokenHash = crypto.createHash('sha256').update(refreshTokenPlain).digest('hex');
     const expiresAt = new Date(Date.now() + getRefreshExpiryMs());
