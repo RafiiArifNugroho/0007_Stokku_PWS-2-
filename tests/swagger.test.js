@@ -25,6 +25,8 @@ const apiRouter = require('../routes/api');
 const {
   validateUnitQuantity,
   isValidDateString,
+  isValidEmail,
+  getTodayDateString,
   computeStockStatus,
   parsePagination
 } = require('../utils/validator');
@@ -161,4 +163,18 @@ test('Unit test validator satuan curah/kemasan, tanggal, status stok, dan pagina
 
   assert.deepEqual(parsePagination({ page: '2', limit: '50' }), { page: 2, limit: 50, offset: 50 });
   assert.deepEqual(parsePagination({ page: '-1', limit: '999' }), { page: 1, limit: 100, offset: 0 });
+});
+
+test('Unit test tambahan untuk validasi email, tanggal hari ini, dan batas satuan', () => {
+  assert.equal(isValidEmail('admin@stokku.com'), true);
+  assert.equal(isValidEmail(' staf@stokku.com '), true);
+  assert.equal(isValidEmail('bukan-email'), false);
+  assert.equal(isValidEmail(''), false);
+
+  assert.equal(isValidDateString(getTodayDateString()), true);
+
+  assert.equal(validateUnitQuantity('kg', 0), true);
+  assert.equal(validateUnitQuantity('liter', 2.75), true);
+  assert.equal(validateUnitQuantity('karung', 4), true);
+  assert.equal(validateUnitQuantity('satuan_asing', 1), false);
 });
