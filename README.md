@@ -7,10 +7,10 @@ Backend REST API untuk aplikasi **UMKM StokKu** (Aplikasi Pencatatan Stok Barang
 ## Link Project & Dokumen Pengumpulan
 
 - **Repository GitHub:** https://github.com/RafiiArifNugroho/0007_Stokku_PWS-2-
-- **Live API (Vercel):** `https://<domain-vercel-anda>.vercel.app` *(isi setelah deploy)*
-- **Swagger UI Online:** `https://<domain-vercel-anda>.vercel.app/api-docs` *(isi setelah deploy)*
-- **Entity Relationship Diagram (ERD):** `https://docs.google.com/...` *(isi link G-Docs ERD)*
-- **Use Case Diagram:** `https://docs.google.com/...` *(isi link G-Docs Use Case)*
+- **Live API (Vercel):** https://0007-stokku-pws-2.vercel.app/
+- **Swagger UI Online:** https://0007-stokku-pws-2.vercel.app/api-docs
+- **Entity Relationship Diagram (ERD):** https://docs.google.com/document/d/1QZO10aqSuaQfkbNFUjrGqJ-t7DmMFvrRvqEiFKk1hUU/edit?usp=drivesdk
+- **Use Case Diagram:** https://docs.google.com/document/d/1QZO10aqSuaQfkbNFUjrGqJ-t7DmMFvrRvqEiFKk1hUU/edit?usp=drivesdk
 
 ---
 
